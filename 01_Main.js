@@ -242,6 +242,18 @@ function checkLeads() {
           } catch (credErr) {
             Logger.log("checkLeadCredibility error: " + credErr);
           }
+
+          // ---- Spam defense (14_Spam_Defense.js) ----
+          // AI-generated and phishing spam floods the contact forms. Check the
+          // lead's email domain age (newly registered = classic fake-lead signal)
+          // and the age of any link domains in the message. If suspicious,
+          // escalate to the manager and stop — Sarah never contacts the lead.
+          if (credibility.credible) {
+            var spamScreen = screenLeadForSpam(classifyEmail, activeBody);
+            if (spamScreen.suspicious) {
+              credibility = { credible: false, reason: spamScreen.reasons.join("; ") };
+            }
+          }
         }
         if (!credibility.credible) {
           // Always create a HubSpot deal even when escalating — the lead
@@ -249,6 +261,7 @@ function checkLeads() {
           try {
             var flaggedDealId = createHubspotDeal({
               name: classification.name || "",
+              company: classification.company || "",
               service: classification.service_interest || "",
               email: classifyEmail,
               brand: brand

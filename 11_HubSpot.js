@@ -95,6 +95,21 @@ function _createHubspotContact_(lead) {
   return null;
 }
 
+// Updates the company property on an existing contact (best effort).
+function _updateHubspotContactCompany_(contactId, company) {
+  try {
+    UrlFetchApp.fetch("https://api.hubapi.com/crm/v3/objects/contacts/" + contactId, {
+      method: "patch",
+      contentType: "application/json",
+      headers: { Authorization: "Bearer " + CONFIG.HUBSPOT_TOKEN },
+      payload: JSON.stringify({ properties: { company: company } }),
+      muteHttpExceptions: true
+    });
+  } catch (e) {
+    Logger.log("HubSpot contact company update error: " + e);
+  }
+}
+
 // Associates a contact with a deal using the v3 associations API.
 function _associateContactToDeal_(dealId, contactId) {
   try {
@@ -117,7 +132,10 @@ function createHubspotDeal(lead) {
 
   var brand   = lead.brand || DEFAULT_BRAND;
   var initial = HUBSPOT_BRAND_INITIALS[brand] || brand.charAt(0).toUpperCase();
-  var dealName = "[" + initial + "] " + (lead.name || "Unknown") + " - " + (lead.service || "General Inquiry") + " [AI]";
+  // Deal name: [X] Contact - Company - Service [AI] (company omitted when unknown)
+  var dealName = "[" + initial + "] " + (lead.name || "Unknown") +
+    (lead.company ? " - " + lead.company : "") +
+    " - " + (lead.service || "General Inquiry") + " [AI]";
 
   var ownerId = _getHubspotOwnerId_();
 
@@ -151,17 +169,24 @@ function createHubspotDeal(lead) {
     return null;
   }
 
-  // Attach contact to the deal
+  // Contact first, then the deal, then associate — so the association always
+  // has a contact even if creation and association happen in one run.
+  var contactId = null;
   if (lead.email) {
-    var contactId = _findHubspotContact_(lead.email);
+    contactId = _findHubspotContact_(lead.email);
     if (!contactId) {
       contactId = _createHubspotContact_(lead);
     } else {
       Logger.log("HubSpot: existing contact found: " + contactId + " (" + lead.email + ")");
+      // Existing contact may be missing the company — update it in place.
+      if (lead.company) _updateHubspotContactCompany_(contactId, lead.company);
     }
-    if (contactId) {
-      _associateContactToDeal_(dealId, contactId);
-    }
+  }
+
+  if (contactId) {
+    _associateContactToDeal_(dealId, contactId);
+  } else {
+    Logger.log("HubSpot: no contact for deal " + dealId + " (email missing or contact creation failed)");
   }
 
   return dealId;

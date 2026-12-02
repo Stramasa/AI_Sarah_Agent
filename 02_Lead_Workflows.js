@@ -72,7 +72,7 @@ function handleNewLead(thread, msg, classification, brand, memory, forwardedByEm
 
   // HubSpot: create the deal, then write the id back onto the row just added.
   try {
-    var dealId = createHubspotDeal({ name: leadName, service: classification.service_interest, email: leadEmail });
+    var dealId = createHubspotDeal({ name: leadName, company: classification.company || "", service: classification.service_interest, email: leadEmail, brand: brand });
     if (dealId) {
       var newRow = findLeadSheetRowByEmail(leadEmail);
       if (newRow) setByHeader(newRow.sheet, newRow.rowIndex, newRow.map, "HubSpotDealId", dealId);
